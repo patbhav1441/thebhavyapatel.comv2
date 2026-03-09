@@ -1,0 +1,161 @@
+from django.db import models
+from django.shortcuts import render
+from wagtail.admin.panels import FieldPanel, MultiFieldPanel
+from wagtail.fields import RichTextField, StreamField
+from wagtail.models import Page
+from wagtail.search import index
+from wagtail.images import get_image_model_string
+from modelcluster.fields import ParentalKey
+from modelcluster.models import ClusterableModel
+
+from .blocks import CommonContentBlock
+from sitecore.models import Testimonial
+
+
+class HomePage(Page):
+    max_count = 1
+    template = "pages/home_page.html"
+
+    hero_title = models.CharField(max_length=160)
+    hero_subtitle = models.TextField(blank=True)
+    intro = RichTextField(blank=True)
+    body = StreamField(CommonContentBlock(), blank=True, use_json_field=True)
+
+    content_panels = Page.content_panels + [
+        FieldPanel("hero_title"),
+        FieldPanel("hero_subtitle"),
+        FieldPanel("intro"),
+        FieldPanel("body"),
+    ]
+
+    search_fields = Page.search_fields + [
+        index.SearchField("hero_title"),
+        index.SearchField("hero_subtitle"),
+        index.SearchField("intro"),
+    ]
+
+    def get_context(self, request):
+        context = super().get_context(request)
+        context["featured_projects"] = ProjectPage.objects.live().public().order_by("-first_published_at")[:3]
+        context["featured_posts"] = BlogPage.objects.live().public().order_by("-date")[:3]
+        context["testimonials"] = Testimonial.objects.filter(featured=True)[:6]
+        return context
+
+
+class AboutPage(Page):
+    template = "pages/content_page.html"
+    lead = models.CharField(max_length=255, blank=True)
+    body = StreamField(CommonContentBlock(), blank=True, use_json_field=True)
+
+    content_panels = Page.content_panels + [
+        FieldPanel("lead"),
+        FieldPanel("body"),
+    ]
+
+
+class BlogIndexPage(Page):
+    template = "pages/blog_index_page.html"
+    intro = RichTextField(blank=True)
+
+    content_panels = Page.content_panels + [FieldPanel("intro")]
+
+    subpage_types = ["pages.BlogPage"]
+
+    def get_context(self, request):
+        context = super().get_context(request)
+        context["posts"] = BlogPage.objects.live().public().descendant_of(self).order_by("-date")
+        return context
+
+
+class BlogPage(Page):
+    template = "pages/blog_page.html"
+
+    date = models.DateField("Post date")
+    summary = models.TextField(max_length=280)
+    hero_image = models.ForeignKey(
+        get_image_model_string(),
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="blog_hero_images",
+    )
+    body = StreamField(CommonContentBlock(), blank=True, use_json_field=True)
+
+    content_panels = Page.content_panels + [
+        FieldPanel("date"),
+        FieldPanel("summary"),
+        FieldPanel("hero_image"),
+        FieldPanel("body"),
+    ]
+
+    parent_page_types = ["pages.BlogIndexPage"]
+    subpage_types = []
+
+    search_fields = Page.search_fields + [
+        index.SearchField("summary"),
+        index.SearchField("body"),
+    ]
+
+
+class ProjectIndexPage(Page):
+    template = "pages/project_index_page.html"
+    intro = RichTextField(blank=True)
+
+    content_panels = Page.content_panels + [FieldPanel("intro")]
+
+    subpage_types = ["pages.ProjectPage"]
+
+    def get_context(self, request):
+        context = super().get_context(request)
+        context["projects"] = ProjectPage.objects.live().public().descendant_of(self).order_by("sort_order", "title")
+        return context
+
+
+class ProjectPage(Page):
+    template = "pages/project_page.html"
+
+    short_description = models.CharField(max_length=255)
+    status = models.CharField(max_length=80, blank=True)
+    tech_stack = models.CharField(max_length=255, blank=True, help_text="Comma-separated")
+    github_url = models.URLField(blank=True)
+    live_url = models.URLField(blank=True)
+    hero_image = models.ForeignKey(
+        get_image_model_string(),
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="project_hero_images",
+    )
+    body = StreamField(CommonContentBlock(), blank=True, use_json_field=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    content_panels = Page.content_panels + [
+        FieldPanel("short_description"),
+        MultiFieldPanel([
+            FieldPanel("status"),
+            FieldPanel("tech_stack"),
+            FieldPanel("github_url"),
+            FieldPanel("live_url"),
+            FieldPanel("sort_order"),
+        ], heading="Project details"),
+        FieldPanel("hero_image"),
+        FieldPanel("body"),
+    ]
+
+    parent_page_types = ["pages.ProjectIndexPage"]
+    subpage_types = []
+
+
+class ContactPage(Page):
+    template = "pages/contact_page.html"
+    intro = RichTextField(blank=True)
+    email = models.EmailField(blank=True)
+    calendar_url = models.URLField(blank=True)
+
+    content_panels = Page.content_panels + [
+        FieldPanel("intro"),
+        FieldPanel("email"),
+        FieldPanel("calendar_url"),
+    ]
+
+    subpage_types = []

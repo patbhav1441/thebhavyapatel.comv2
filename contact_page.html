@@ -1,0 +1,5 @@
+<article class="card">
+    <h3>{{ value.title }}</h3>
+    <p>{{ value.summary }}</p>
+    {% if value.link_url %}<a href="{{ value.link_url }}">{{ value.link_text }}</a>{% endif %}
+</article>
